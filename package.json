@@ -1,0 +1,29 @@
+{
+  "name": "woool996-docs-mcp",
+  "version": "1.0.0",
+  "description": "996传世引擎全量官方文档离线索引、MCP 服务器与 Skill 知识包",
+  "type": "module",
+  "main": "src/server.mjs",
+  "bin": {
+    "woool996-docs-mcp": "./src/server.mjs"
+  },
+  "scripts": {
+    "sync": "node src/sync.mjs",
+    "sync:force": "node src/sync.mjs --force",
+    "start": "node src/server.mjs",
+    "test": "node tests/verify.mjs"
+  },
+  "keywords": [
+    "woool",
+    "996m2",
+    "mcp",
+    "model-context-protocol",
+    "showdoc",
+    "lua"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "zod": "^3.24.0"
+  }
+}

@@ -1,0 +1,222 @@
+{
+  "synced_at": "2026-12-13T15:23:35.835Z",
+  "duration_ms": 798,
+  "total_pages": 1125,
+  "total_catalogs": 112,
+  "total_commands": 3421,
+  "commands_breakdown": [
+    {
+      "book": "client_lua",
+      "kind": "lua_api",
+      "cnt": 1406
+    },
+    {
+      "book": "client_lua",
+      "kind": "lua_trigger",
+      "cnt": 137
+    },
+    {
+      "book": "client_lua",
+      "kind": "ui_widget",
+      "cnt": 40
+    },
+    {
+      "book": "server_lua",
+      "kind": "lua_api",
+      "cnt": 687
+    },
+    {
+      "book": "server_lua",
+      "kind": "lua_trigger",
+      "cnt": 325
+    },
+    {
+      "book": "txt",
+      "kind": "check",
+      "cnt": 204
+    },
+    {
+      "book": "txt",
+      "kind": "command",
+      "cnt": 399
+    },
+    {
+      "book": "txt",
+      "kind": "trigger",
+      "cnt": 151
+    },
+    {
+      "book": "txt",
+      "kind": "ui_widget",
+      "cnt": 72
+    }
+  ],
+  "books": {
+    "txt": {
+      "item_id": 17,
+      "label": "996传世引擎在线文档（新版）",
+      "catalogs_count": 81,
+      "pages_count": 553,
+      "empty_pages_count": 27,
+      "commands_count": 826,
+      "top_catalogs": [
+        {
+          "cat_id": 609,
+          "cat_name": "传世入门指南",
+          "cat_path": "传世入门指南"
+        },
+        {
+          "cat_id": 164,
+          "cat_name": "更新发布",
+          "cat_path": "更新发布"
+        },
+        {
+          "cat_id": 201,
+          "cat_name": "数据库配置专题",
+          "cat_path": "数据库配置专题"
+        },
+        {
+          "cat_id": 202,
+          "cat_name": "服务端变量专题",
+          "cat_path": "服务端变量专题"
+        },
+        {
+          "cat_id": 204,
+          "cat_name": "自定义界面专题",
+          "cat_path": "自定义界面专题"
+        },
+        {
+          "cat_id": 205,
+          "cat_name": "脚本命令专题",
+          "cat_path": "脚本命令专题"
+        },
+        {
+          "cat_id": 206,
+          "cat_name": "系统功能专题",
+          "cat_path": "系统功能专题"
+        },
+        {
+          "cat_id": 199,
+          "cat_name": "服务端文件结构",
+          "cat_path": "服务端文件结构"
+        },
+        {
+          "cat_id": 203,
+          "cat_name": "客户端文件结构",
+          "cat_path": "客户端文件结构"
+        },
+        {
+          "cat_id": 266,
+          "cat_name": "基础素材整理",
+          "cat_path": "基础素材整理"
+        },
+        {
+          "cat_id": 243,
+          "cat_name": "附件",
+          "cat_path": "附件"
+        },
+        {
+          "cat_id": 635,
+          "cat_name": "QA问答库",
+          "cat_path": "QA问答库"
+        }
+      ]
+    },
+    "server_lua": {
+      "item_id": 43,
+      "label": "服务端Lua说明",
+      "catalogs_count": 28,
+      "pages_count": 510,
+      "empty_pages_count": 0,
+      "commands_count": 1012,
+      "top_catalogs": [
+        {
+          "cat_id": 891,
+          "cat_name": "接口",
+          "cat_path": "接口"
+        },
+        {
+          "cat_id": 917,
+          "cat_name": "触发",
+          "cat_path": "触发"
+        }
+      ]
+    },
+    "client_lua": {
+      "item_id": 24,
+      "label": "传世Lua客户端说明",
+      "catalogs_count": 3,
+      "pages_count": 62,
+      "empty_pages_count": 0,
+      "commands_count": 1583,
+      "top_catalogs": [
+        {
+          "cat_id": 925,
+          "cat_name": "更新日志",
+          "cat_path": "更新日志"
+        },
+        {
+          "cat_id": 269,
+          "cat_name": "GUI",
+          "cat_path": "GUI"
+        },
+        {
+          "cat_id": 270,
+          "cat_name": "GUI-TXT",
+          "cat_path": "GUI-TXT"
+        }
+      ]
+    }
+  },
+  "last_run": {
+    "started_at": "2026-12-13T15:23:35.037Z",
+    "force": false,
+    "books": {
+      "txt": {
+        "item_id": 17,
+        "label": "996传世引擎在线文档（新版）",
+        "catalogs": 81,
+        "pages_discovered": 553,
+        "fetched": 0,
+        "skipped": 553,
+        "empty": 0,
+        "failed_count": 0,
+        "failed_pages": [],
+        "removed": 0
+      },
+      "server_lua": {
+        "item_id": 43,
+        "label": "服务端Lua说明",
+        "catalogs": 28,
+        "pages_discovered": 510,
+        "fetched": 0,
+        "skipped": 510,
+        "empty": 0,
+        "failed_count": 0,
+        "failed_pages": [],
+        "removed": 0
+      },
+      "client_lua": {
+        "item_id": 24,
+        "label": "传世Lua客户端说明",
+        "catalogs": 3,
+        "pages_discovered": 62,
+        "fetched": 0,
+        "skipped": 62,
+        "empty": 0,
+        "failed_count": 0,
+        "failed_pages": [],
+        "removed": 0
+      }
+    },
+    "totals": {
+      "catalogs": 112,
+      "pages_discovered": 1125,
+      "fetched": 0,
+      "skipped": 1125,
+      "empty": 0,
+      "failed": 0,
+      "removed": 0
+    }
+  }
+}
