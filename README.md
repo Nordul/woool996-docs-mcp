@@ -56,7 +56,7 @@ npm start
 
 ### 1. Orca
 ```bash
-orca bot tools add --name woool996-docs --command node --args "D:/woool996-docs-mcp/src/server.mjs"
+orca bot tools add 'node D:/woool996-docs-mcp/src/server.mjs' --name woool996-docs
 ```
 
 ### 2. Claude Code
