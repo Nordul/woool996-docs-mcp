@@ -22,6 +22,67 @@ const BUILTIN_TXT_COMMANDS = new Set([
 // Official exceptions to the lowercase-only UI attribute rule (verified from pages 895, 897, 898, 926)
 const UI_ATTR_CASE_EXCEPTIONS = new Set(['_localZOrder', 'UiLevel', 'loadDelay', 'loadStep', 'scrollWidth']);
 
+// 官方高频 TXT 命令：抽取器只在 server_lua/其它页索引到，或标题页未收录，导致 txt 模式误报 UNKNOWN_TXT_COMMAND。
+// 逐条核对 data/docs.sqlite 后补入（命令 => 文档页码）。
+const EXTRA_KNOWN_TXT_COMMANDS = new Map([
+  ['loopgoto', 1021], // 循环调用标签（LoopGoto @标签 次数）
+  ['setstrvalue', 9203], // SetStrValue（server_lua 索引；TXT 亦可用）
+  ['loopbagitems', 9328], // LoopBagItems(play, p1, p2)
+  ['newreadcsv', 9292], // NewReadCsv / NewReadcsv（9292、9294）
+  ['ceil', 970], // 变量操作说明：CEIL 向上取整
+  ['floor', 970], // 变量操作说明：Floor 向下取整
+]);
+
+/**
+ * 判断某个尖括号字符是否是 TXT 脚本里的比较运算符（而非 UI 标签定界符）。
+ * 规则：`<` / `>` 两侧均为空白，或紧跟 `=`（`<=`/`>=`），或组成 `<>`，即视为比较运算符。
+ * UI 标签形如 `<Img|...>`、变量 `< $STR(...)>`（后者以 `$` 开头）不会命中。
+ */
+function isComparisonOperator(line, i) {
+  const ch = line[i];
+  const prev = i === 0 ? ' ' : line[i - 1];
+  const next = i + 1 >= line.length ? ' ' : line[i + 1];
+  if (!/\s/.test(prev)) return false;
+  if (/\s/.test(next)) return true;
+  if (next === '=') return true; // <= >=
+  if (ch === '<' && next === '>') return true; // <>
+  if (ch === '>' && prev === '<') return true; // <>
+  return false;
+}
+
+/**
+ * 把 MOV/INC 的参数按“未加引号的空白”拆成 token（引号内的空格保留在同一个 token）。
+ * 996 的 MOV/INC 只有 `变量 值` 两参数（page 962：MOV A B / INC A B），
+ * 值里若出现未加引号的空格，引擎会在空格处截断。
+ */
+function splitUnquotedTokens(text) {
+  const tokens = [];
+  let cur = '';
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      else cur += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (cur) {
+        tokens.push(cur);
+        cur = '';
+      }
+      continue;
+    }
+    cur += ch;
+  }
+  if (cur) tokens.push(cur);
+  return tokens;
+}
+
 // Lua standard library & language keywords excluded when validating engine API calls
 const LUA_STDLIB_GLOBALS = new Set([
   'assert', 'collectgarbage', 'dofile', 'error', 'getfenv', 'getmetatable', 'ipairs', 'load',
@@ -53,10 +114,12 @@ function lintUiMarkup(code) {
     const line = rawLine.trim();
     if (!line || line.startsWith(';')) return;
 
-    // Detect unbalanced angle brackets on lines containing UI tags
-    // Strip legitimate variable placeholders like <$STR(S1)> or <$Money(2)> or <@label> first when checking <Tag|...>
+    // Detect unbalanced angle brackets on lines containing UI tags.
+    // 比较运算符（`CHECKVAR ... < 100`、`CHECKMONEY 元宝 < 100` 等）不是 UI 标签，
+    // 跳过两侧带空白 / `<=` `>=` / `<>` 的独立尖括号，避免误报 UNCLOSED_OPEN_ANGLE。
     let openCount = 0;
     for (let i = 0; i < line.length; i++) {
+      if (isComparisonOperator(line, i)) continue;
       if (line[i] === '<') openCount++;
       else if (line[i] === '>') {
         openCount--;
@@ -117,6 +180,7 @@ function lintUiMarkup(code) {
       }
 
       // Rule 2: Attribute names must be lowercase (excluding official exceptions)
+      const attrs = Object.create(null);
       for (let s = 1; s < segments.length; s++) {
         const seg = segments[s];
         if (!seg) continue;
@@ -131,6 +195,7 @@ function lintUiMarkup(code) {
         }
         const key = seg.slice(0, eqIdx).trim();
         const val = seg.slice(eqIdx + 1).trim();
+        if (key) attrs[key.toLowerCase()] = val;
 
         if (key && /[A-Z]/.test(key) && !UI_ATTR_CASE_EXCEPTIONS.has(key)) {
           errors.push({
@@ -143,6 +208,24 @@ function lintUiMarkup(code) {
         if (/^(?:link|link0|link2|dlink)$/.test(key.toLowerCase())) {
           callbacks.push({ line: lineNo, tag: tagName, attr: key, target: val });
         }
+      }
+
+      // Rule 3: <ItemShow> 不支持 grey=（官方 page 906 实证；灰态应写在 <Img|grey=1> / <Button|grey=1>）
+      if (tagName.toLowerCase() === 'itemshow' && Object.prototype.hasOwnProperty.call(attrs, 'grey')) {
+        errors.push({
+          line: lineNo,
+          code: 'ITEMSHOW_FORBIDDEN_GREY',
+          message: '`<ItemShow>` 不支持 `grey=` 参数（官方 page 906 实证）：物品框置灰请改用 `<Img|grey=1>` 或 `<Button|grey=1>` 实现。',
+        });
+      }
+
+      // Rule 4: <Img bg=1 show=5> 易导致背景定位/显示异常（实测建议 show=0）
+      if (tagName.toLowerCase() === 'img' && attrs.bg === '1' && attrs.show === '5') {
+        warnings.push({
+          line: lineNo,
+          code: 'BG_IMG_SHOW_5_WARNING',
+          message: '`<Img|bg=1|show=5>`：实测主背景使用 `show=5` 容易出现定位/显示异常，建议核实是否应改为 `show=0`。',
+        });
       }
     }
   });
@@ -275,13 +358,28 @@ function lintTxtScript(code, db, filename) {
       if (cmdMatch) {
         const cmd = cmdMatch[1];
         const lower = cmd.toLowerCase();
-        if (!BUILTIN_TXT_COMMANDS.has(lower) && !knownCommands.has(lower)) {
+        if (!BUILTIN_TXT_COMMANDS.has(lower) && !knownCommands.has(lower) && !EXTRA_KNOWN_TXT_COMMANDS.has(lower)) {
           unknownCommands.push({ line: lineNo, command: cmd });
           warnings.push({
             line: lineNo,
             code: 'UNKNOWN_TXT_COMMAND',
             message: `命令 \`${cmd}\` 未在本地 996 TXT 文档索引中命中，请用 \`search_commands\` / \`search_docs\` 核实拼写与存在性。`,
           });
+        }
+
+        // Rule 5: MOV/INC 只有 `变量 值` 两参数（page 962：MOV A B / INC A B）。
+        // 值若含未加引号的内部空格，996 引擎会在第一个空格处截断（UI/文本丢失）。
+        if (lower === 'mov' || lower === 'inc') {
+          const args = splitUnquotedTokens(codeOnly.slice(cmdMatch[0].length));
+          if (args.length > 2) {
+            errors.push({
+              line: lineNo,
+              code: 'UNQUOTED_MOV_SPACE',
+              message:
+                `\`${cmd}\` 的赋值内容含 ${args.length - 1} 个未加引号的空白分隔片段：` +
+                '996 引擎会按空格截断导致 UI/文本丢失，请用成对双引号 `"..."` 包裹整段值，或去掉 `text=` 内的空格（出处：page 962）。',
+            });
+          }
         }
       }
     }
@@ -293,6 +391,9 @@ function lintTxtScript(code, db, filename) {
     const uiRes = lintUiMarkup(code);
     for (const e of uiRes.errors) {
       errors.push(e);
+    }
+    for (const w of uiRes.warnings) {
+      warnings.push(w);
     }
     extractedCallbacks = uiRes.summary.callbacks;
   }

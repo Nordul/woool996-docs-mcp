@@ -354,6 +354,168 @@ end
     assert.ok(rb.summary.unknown_apis.some((u) => u.api === 'SL:NotARealNetFunction'));
   });
 
+  await test('lint_996_script flags unquoted MOV/INC internal spaces (UNQUOTED_MOV_SPACE) without false positives', async () => {
+    const code = `
+[@unquoted]
+#IF
+TRUE
+#ACT
+MOV S$A <Text|x=1|text=套组 1/3>
+MOV S$B 00ff00 [已收录]
+INC S$C <Text|text=a b>
+MOV S$D "a b"
+MOV S$E
+MOV N$F 1
+INC N$G 1
+INC S$H <Img|text=无空格>
+BREAK
+`;
+    const r = parseToolJson(
+      await client.callTool({ name: 'lint_996_script', arguments: { code, mode: 'txt_script', filename: 'unquoted.txt' } })
+    );
+    assert.equal(r.ok, false);
+    const hits = r.errors.filter((e) => e.code === 'UNQUOTED_MOV_SPACE');
+    assert.equal(hits.length, 3, `Expected 3 UNQUOTED_MOV_SPACE, got ${JSON.stringify(r.errors)}`);
+    assert.deepEqual(hits.map((e) => e.line), [6, 7, 8]);
+    // 合法写法不得误报
+    assert.ok(!r.errors.some((e) => e.code === 'UNCLOSED_OPEN_ANGLE'), 'Balanced UI tags must not trigger UNCLOSED_OPEN_ANGLE');
+  });
+
+  await test('lint_996_script treats standalone < / > as comparison operators (no UNCLOSED_OPEN_ANGLE)', async () => {
+    const code = `
+[@cmp]
+#IF
+CHECKVAR HUMAN 测试 < <$STR(N$a)>
+CHECKVAR HUMAN 测试2 > 100
+CHECKMONEY 元宝 < 100
+#ACT
+MOV S$U <Img|x=1|img=public/a.png|bg=1|show=5>
+BREAK
+`;
+    const r = parseToolJson(
+      await client.callTool({ name: 'lint_996_script', arguments: { code, mode: 'txt_script', filename: 'compare.txt' } })
+    );
+    assert.ok(!r.errors.some((e) => e.code === 'UNCLOSED_OPEN_ANGLE'), `Comparison < should not be reported: ${JSON.stringify(r.errors)}`);
+    assert.ok(!r.errors.some((e) => e.code === 'UNMATCHED_CLOSE_ANGLE'), `Comparison > should not be reported: ${JSON.stringify(r.errors)}`);
+    assert.ok(r.warnings.some((w) => w.code === 'BG_IMG_SHOW_5_WARNING'), 'bg=1 show=5 should warn');
+  });
+
+  await test('lint_996_script rejects <ItemShow|grey=> and warns on <Img|bg=1|show=5>', async () => {
+    const badItemShow = `<ItemShow|x=1|y=2|itemid=1|grey=1>`;
+    const ri = parseToolJson(
+      await client.callTool({ name: 'lint_996_script', arguments: { code: badItemShow, mode: 'ui_markup' } })
+    );
+    assert.equal(ri.ok, false);
+    assert.ok(ri.errors.some((e) => e.code === 'ITEMSHOW_FORBIDDEN_GREY'), 'ItemShow grey must be an error');
+
+    const goodItemShow = `<ItemShow|x=1|y=2|itemid=1|showtips=0>`;
+    const rgi = parseToolJson(
+      await client.callTool({ name: 'lint_996_script', arguments: { code: goodItemShow, mode: 'ui_markup' } })
+    );
+    assert.equal(rgi.ok, true, 'ItemShow without grey must pass');
+
+    const bg5 = parseToolJson(
+      await client.callTool({ name: 'lint_996_script', arguments: { code: '<Img|bg=1|show=5>', mode: 'ui_markup' } })
+    );
+    assert.equal(bg5.ok, true, 'Img bg=1 show=5 is a warning, not an error');
+    assert.ok(bg5.warnings.some((w) => w.code === 'BG_IMG_SHOW_5_WARNING'));
+
+    const bg0 = parseToolJson(
+      await client.callTool({ name: 'lint_996_script', arguments: { code: '<Img|bg=1|show=0>', mode: 'ui_markup' } })
+    );
+    assert.ok(!bg0.warnings.some((w) => w.code === 'BG_IMG_SHOW_5_WARNING'), 'show=0 must not warn');
+  });
+
+  await test('lint_996_script knows high-frequency TXT commands (no UNKNOWN_TXT_COMMAND noise)', async () => {
+    const code = `
+[@known]
+#IF
+TRUE
+#ACT
+LoopGoto @known 3
+SetStrValue S$x 1
+LoopBagItems 1 2
+NewReadcsv cfg_13.csv
+MOV N$y <$CEIL(1.5)>
+MOV N$z <$Floor(1.5)>
+ISADMIN
+CHECKBAGGAGE 1 2 3
+KILLMONBURSTRATE 100 60
+SetProvisionalAbil 10 1 5 0 0 1
+BREAK
+`;
+    const r = parseToolJson(
+      await client.callTool({ name: 'lint_996_script', arguments: { code, mode: 'txt_script', filename: 'known.txt' } })
+    );
+    assert.deepEqual(r.summary.unknown_commands, [], `Unexpected unknown commands: ${JSON.stringify(r.summary.unknown_commands)}`);
+    assert.ok(!r.warnings.some((w) => w.code === 'UNKNOWN_TXT_COMMAND'));
+  });
+
+  await test('self-contained real-style multi-label TXT+UI script lints clean and catches injected regressions', async () => {
+    // 100% self-contained：不依赖本机任何路径/项目文件，可跨机器与 CI 运行。
+    // 覆盖 LoopGoto / NewReadcsv / SetStrValue / SetProvisionalAbil / show=0 / 比较符 < > / 合法带引号 MOV。
+    const inlineScript = `
+[@示例_挂载]
+#IF
+TRUE
+#ACT
+MOV S$界面标题 "示例功能 主界面"
+MOV S$界面状态 "<color=00ff00 [已收录]>"
+MOV N$循环计数 0
+LoopGoto @示例_拼装行 3
+NewReadcsv cfg_demo.csv
+SetStrValue S$临时值 1
+SetProvisionalAbil 10 1 5 0 0 1
+BREAK
+
+[@示例_拼装行]
+#IF
+SMALL N$循环计数 3
+#ACT
+INC N$循环计数 1
+MOV S$行文本 <Text|x=24|y=<$STR(N$循环计数)>|size=13|color=250|text=第<$STR(N$循环计数)>行>
+BREAK
+#ELSEACT
+BREAK
+
+[@示例_校验]
+#IF
+CHECKVAR HUMAN 示例变量 < 100
+CHECKMONEY 元宝 < 100
+CHECKVAR HUMAN 示例变量 > 0
+#ACT
+MOV S$行文本 <Img|x=0|y=0|img=public/demo.png|bg=1|show=0>
+BREAK
+`;
+
+    const clean = parseToolJson(
+      await client.callTool({
+        name: 'lint_996_script',
+        arguments: { code: inlineScript, mode: 'txt_script', filename: 'self-contained.txt' },
+      })
+    );
+    assert.equal(clean.ok, true, `Inline script should have 0 errors: ${JSON.stringify(clean.errors)}`);
+    assert.deepEqual(clean.summary.unknown_commands, [], `Unexpected unknown commands: ${JSON.stringify(clean.summary.unknown_commands)}`);
+    assert.ok(!clean.errors.some((e) => e.code === 'UNQUOTED_MOV_SPACE'), 'Legal quoted MOV must not be flagged');
+    assert.ok(!clean.errors.some((e) => e.code === 'UNCLOSED_OPEN_ANGLE'), 'Comparison operators must not be flagged');
+    assert.ok(!clean.errors.some((e) => e.code === 'ITEMSHOW_FORBIDDEN_GREY'), 'No ItemShow grey in clean script');
+    assert.ok(!clean.warnings.some((w) => w.code === 'BG_IMG_SHOW_5_WARNING'), 'show=0 must not warn');
+
+    // 对同一份内联脚本注入：1 处无引号 MOV 内部空格 + 1 个 <ItemShow|grey=1>，必须精准命中。
+    const mutated = inlineScript
+      .replace('MOV S$界面标题 "示例功能 主界面"', 'MOV S$界面标题 示例功能 主界面')
+      .concat('\n<ItemShow|x=1|y=2|itemid=1|grey=1>\n');
+    const rm = parseToolJson(
+      await client.callTool({
+        name: 'lint_996_script',
+        arguments: { code: mutated, mode: 'txt_script', filename: 'self-contained.mutated.txt' },
+      })
+    );
+    const codes = new Set(rm.errors.map((e) => e.code));
+    assert.ok(codes.has('UNQUOTED_MOV_SPACE'), `Injected unquoted MOV space must be caught: ${JSON.stringify(rm.errors)}`);
+    assert.ok(codes.has('ITEMSHOW_FORBIDDEN_GREY'), `Injected ItemShow grey must be caught: ${JSON.stringify(rm.errors)}`);
+  });
+
   console.log(`\nALL ${passed} TESTS PASSED!`);
 } finally {
   await client.close();
